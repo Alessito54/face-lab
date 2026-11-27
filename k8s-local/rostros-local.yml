@@ -1,0 +1,40 @@
+# Despliegue en Kubernetes local (kind). La imagen se carga con: kind load docker-image rostros:local --name face-lab
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rostros-deployment
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: rostros-server
+  template:
+    metadata:
+      labels:
+        app: rostros-server
+    spec:
+      containers:
+      - name: rostros-container
+        image: rostros:local
+        imagePullPolicy: Never
+        ports:
+        - containerPort: 8501
+        readinessProbe:
+          httpGet:
+            path: /v1/models/rostros
+            port: 8501
+          initialDelaySeconds: 5
+          periodSeconds: 5
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rostros-service
+spec:
+  type: NodePort
+  selector:
+    app: rostros-server
+  ports:
+  - port: 8501
+    targetPort: 8501
+    nodePort: 30851

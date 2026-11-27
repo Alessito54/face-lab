@@ -1,0 +1,26 @@
+name: face_lab
+description: Cliente móvil para el reconocedor de rostros (TF Serving en Okteto).
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.5.0
+
+# Las dependencias (material_ui, http, image, image_picker, google_mlkit_face_detection)
+# las agrega setup.sh con `flutter pub add` para usar las versiones actuales.
+dependencies:
+  flutter:
+    sdk: flutter
+  google_mlkit_face_detection: ^1.0.3
+  http: ^1.6.0
+  image: ^4.13.1
+  image_picker: ^1.2.4
+  material_ui: ^1.11.1
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true

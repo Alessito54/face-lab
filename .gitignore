@@ -1,0 +1,7 @@
+venv/
+__pycache__/
+.DS_Store
+# Fotos de las personas: NO se suben al repo (son datos personales).
+# Solo se sube el modelo entrenado (rostros/1), que es lo que usa el workflow.
+data/
+

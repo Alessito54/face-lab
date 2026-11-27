@@ -1,0 +1,5 @@
+venv/
+data/
+.git/
+app_flutter/
+__pycache__/

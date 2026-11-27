@@ -1,0 +1,84 @@
+# Basado en el workflow del curso (modelops_devops.docx) y en IABunnies.
+# En cada push a main: construye la imagen de TF Serving con el modelo,
+# la sube a Docker Hub y la despliega en Okteto.
+#
+# Secrets requeridos (Settings > Secrets and variables > Actions):
+#   DOCKER_USER       -> usuario de Docker Hub
+#   DOCKER_PASSWORD   -> access token de Docker Hub (Account settings > Personal access tokens)
+#   OKTETO_TOKEN      -> token de Okteto (Settings > Personal Access Tokens)
+#   OKTETO_NAMESPACE  -> tu namespace de Okteto
+# Opcional:
+#   OKTETO_URL        -> URL de tu instancia de Okteto (default https://cloud.okteto.com)
+
+name: Modelops deploy rostros
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+env:
+  MODEL_NAME: rostros
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      existe: ${{ steps.modelo.outputs.existe }}
+    steps:
+    - uses: actions/checkout@v4
+    - name: Verificar que el modelo exista
+      id: modelo
+      run: |
+        if [ -f "${MODEL_NAME}/1/saved_model.pb" ]; then
+          ls -R ${MODEL_NAME}
+          echo "existe=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "::notice::Todavía no hay modelo en ${MODEL_NAME}/1/ — entrena con entrenamiento.py y haz push. Se omite el deploy."
+          echo "existe=false" >> "$GITHUB_OUTPUT"
+        fi
+
+  deploy:
+    needs: check
+    if: needs.check.outputs.existe == 'true'
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: docker login
+      run: echo "${{ secrets.DOCKER_PASSWORD }}" | docker login -u "${{ secrets.DOCKER_USER }}" --password-stdin
+
+    - name: Download and run the Docker base image
+      run: docker run -d --name serving_base tensorflow/serving
+
+    - name: copy model to the Docker image
+      run: docker cp ${MODEL_NAME} serving_base:/models/${MODEL_NAME}
+
+    - name: Build the custom Docker image
+      run: docker commit --change "ENV MODEL_NAME ${MODEL_NAME}" serving_base ${{ secrets.DOCKER_USER }}/tensorflow-${MODEL_NAME}:${{ github.sha }}
+
+    - name: Docker Push
+      run: docker push ${{ secrets.DOCKER_USER }}/tensorflow-${MODEL_NAME}:${{ github.sha }}
+
+    - name: update docker user in k8
+      run: sed -i 's/{docker_user}/${{ secrets.DOCKER_USER }}/g' manifests/rostros_k8s.yml
+    - name: update model name in k8
+      run: sed -i "s/{model_name}/${MODEL_NAME}/g" manifests/rostros_k8s.yml
+    - name: update sha in k8
+      run: sed -i 's/{github.sha}/${{ github.sha }}/g' manifests/rostros_k8s.yml
+    - name: list
+      run: cat manifests/rostros_k8s.yml
+
+    - name: Instalar Okteto CLI
+      run: curl https://get.okteto.com -sSfL | sh
+
+    - name: Deploy en Okteto
+      env:
+        OKTETO_TOKEN: ${{ secrets.OKTETO_TOKEN }}
+        OKTETO_URL: ${{ secrets.OKTETO_URL || 'https://cloud.okteto.com' }}
+      run: |
+        okteto context use "$OKTETO_URL" --token "$OKTETO_TOKEN" --namespace "${{ secrets.OKTETO_NAMESPACE }}"
+        okteto kubeconfig
+        kubectl apply -f manifests/rostros_k8s.yml
+        kubectl rollout status deployment/${MODEL_NAME}-deployment --timeout=300s
+        kubectl get pods,svc,ingress -o wide
