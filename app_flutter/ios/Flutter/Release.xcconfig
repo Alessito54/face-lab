@@ -1,1 +1,5 @@
 #include "Generated.xcconfig"
+
+// ML Kit (Swift Package Manager) necesita -ObjC para cargar sus categorías de Objective-C;
+// sin esto la app se cierra al detectar una cara (doesNotRecognizeSelector en MLKITx_CCT...).
+OTHER_LDFLAGS = $(inherited) -ObjC

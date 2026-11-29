@@ -5,7 +5,7 @@ import 'package:face_lab/main.dart';
 
 void main() {
   test('Prediccion: Id = argmax y nombre = clases[Id]', () {
-    final p = Prediccion([0.1, 0.05, 0.7, 0.1, 0.05], Duration.zero);
+    final p = Prediccion([0.1, 0.05, 0.7, 0.1, 0.05]);
     expect(p.id, 2);
     expect(p.nombre, clases[2]);
     expect(p.confianza, 0.7);

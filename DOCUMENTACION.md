@@ -13,8 +13,8 @@ Proyecto final de Computer Vision. Se entrega el día del examen ordinario.
 |---|---|---|
 | Proyecto Computer Vision (ResNet) | 40 | Código listo y probado con datos sintéticos. **Faltan las fotos reales** |
 | Kubernetes local con 1 o más nodos | 10 | **Hecho:** cluster kind `face-lab` de 3 nodos con TF Serving, probado en `localhost:8551` |
-| URL de okteto.com con el modelo publicado | 10 | **Okteto ya no acepta correo personal.** Alternativa: **Render** (gratis) con el mismo API. Falta crear el repo y conectarlo a Render. **Avisar al profesor** |
-| Cliente (Flutter): predicción con Id | 10 | App instalada en el iPhone (release) y abre. **Falta la URL de Okteto para que prediga** |
+| URL de okteto.com con el modelo publicado | 10 | **Okteto ya no acepta correo personal.** Publicado en **Render**: `https://face-lab-9sdr.onrender.com/v1/models/rostros:predict` (misma API que TF Serving). **Avisar al profesor** |
+| Cliente (Flutter): predicción con Id | 10 | App release instalada en el iPhone, apuntando a Render. **Falta probarla con las 5 personas** |
 | Cliente (Flutter): predicción con nombre | 10 | Igual que el anterior |
 
 Material del profesor:
@@ -108,6 +108,8 @@ captura.py ─► data/<Persona>/*.jpg ─► entrenamiento.py ─► rostros/1/
 - **Kubernetes local (2026-11-28):** kind `face-lab` (control-plane + 2 workers), 1 réplica (la VM de Colima tiene 2 GB), NodePort `localhost:8551`, predicciones correctas. Para que cupiera se **detuvieron** (no se borraron) los contenedores de `red-gps` y el de prueba `rostros`; `flowers-serving` sigue corriendo. Para reactivar red-gps: `docker start red-gps-control-plane red-gps-worker red-gps-worker2`.
 - **Servidor Render probado en local:** `docker build -f render/Dockerfile -t rostros-render .`, 5/5 personas correctas, ~70 ms, 176 MB de RAM.
 
+- **Render (2026-11-28):** repo `Alessito54/face-lab` conectado como Blueprint. `https://face-lab-9sdr.onrender.com` → `AVAILABLE`, 5/5 personas correctas desde internet (0.7–1.8 s por foto en el plan gratis). La app usa esa URL (timeout de 90 s por si Render está dormido) y está reinstalada en el iPhone.
+
 ## 6. Qué falta (en orden)
 
 - [ ] **Confirmar con el profesor** si es ResNet o la CNN de la diapositiva.
@@ -117,10 +119,10 @@ captura.py ─► data/<Persona>/*.jpg ─► entrenamiento.py ─► rostros/1/
 - [x] **Entrenar con las fotos reales** (hecho, ver sección 5) (`python entrenamiento.py`) y revisar la precisión por persona. Si sale baja, usar `--fine-tune` o tomar más fotos variadas.
 - [x] **Probar TF Serving en Docker local** (funciona, ver sección 5).
 - [x] **Kubernetes local** (hecho, ver sección 5).
-- [ ] **Crear el repo público `face-lab`** en GitHub (cuenta `Alessito54`) y subir el código junto con `rostros/1/`.
+- [x] Repo público `https://github.com/Alessito54/face-lab` (workflow en verde).
 - [ ] **Secrets en GitHub:** `DOCKER_USER=alessandro117`, `DOCKER_PASSWORD` (token de Docker Hub), `OKTETO_TOKEN`, `OKTETO_NAMESPACE` y, opcional, `OKTETO_URL`.
 - [ ] **Avisar al profesor** que Okteto exige correo de empresa y que el modelo se publica en **Render** con la misma API.
-- [ ] **Render:** con el repo en GitHub: render.com → New → **Blueprint** → elegir el repo (usa `render.yaml`). Anotar la URL `https://<servicio>.onrender.com/v1/models/rostros:predict`. El plan gratis se duerme a los 15 min sin uso: abrir la URL antes de la demostración.
+- [x] **Render** (hecho). Referencia: render.com → New → **Blueprint** → elegir el repo (usa `render.yaml`). Anotar la URL `https://<servicio>.onrender.com/v1/models/rostros:predict`. El plan gratis se duerme a los 15 min sin uso: abrir la URL antes de la demostración.
 - [ ] Revisar que el workflow de GitHub Actions corra en verde (Docker Hub opcional; los pasos de Okteto se saltan sin token).
 - [ ] **Flutter:** poner la URL real de Okteto en `lib/config.dart`, regenerar `clases.dart` (lo hace el entrenamiento) y reinstalar con `flutter build ios --release` + `xcrun devicectl device install app` (ver sección 7). Probar con las 5 personas.
 - [ ] **Reinstalar cada 7 días:** con una cuenta gratuita de Apple, el perfil expira y la app deja de abrir. Reinstalar justo antes de la entrega.

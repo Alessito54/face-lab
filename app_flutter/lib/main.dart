@@ -30,11 +30,10 @@ class FaceLabApp extends StatelessWidget {
 
 /// Resultado de una predicción.
 class Prediccion {
-  Prediccion(this.probabilidades, this.latencia)
+  Prediccion(this.probabilidades)
       : id = _argmax(probabilidades);
 
   final List<double> probabilidades;
-  final Duration latencia;
   final int id;
 
   String get nombre => id < clases.length ? clases[id] : 'Id $id';
@@ -66,7 +65,6 @@ class _PaginaPrincipalState extends State<PaginaPrincipal> {
   Uint8List? _rostro; // recorte 150x150 que se envía al modelo
   Prediccion? _resultado;
   String? _error;
-  String? _aviso;
   bool _cargando = false;
 
   @override
@@ -87,7 +85,6 @@ class _PaginaPrincipalState extends State<PaginaPrincipal> {
     setState(() {
       _cargando = true;
       _error = null;
-      _aviso = null;
       _resultado = null;
     });
 
@@ -118,7 +115,6 @@ class _PaginaPrincipalState extends State<PaginaPrincipal> {
 
     img.Image recorte;
     if (caras.isEmpty) {
-      _aviso = 'No se detectó una cara; se usó el centro de la imagen.';
       final lado = math.min(derecha.width, derecha.height);
       recorte = img.copyCrop(derecha,
           x: (derecha.width - lado) ~/ 2,
@@ -153,18 +149,16 @@ class _PaginaPrincipalState extends State<PaginaPrincipal> {
       'instances': [filas]
     });
 
-    final inicio = DateTime.now();
     final r = await http
         .post(Uri.parse(_urlCtrl.text.trim()),
             headers: {'Content-Type': 'application/json'}, body: cuerpo)
-        .timeout(const Duration(seconds: 60));
-    final latencia = DateTime.now().difference(inicio);
+        .timeout(const Duration(seconds: 90));
 
     if (r.statusCode != 200) {
       throw Exception('Error ${r.statusCode}: ${r.body}');
     }
     final preds = (jsonDecode(r.body)['predictions'] as List).first as List;
-    return Prediccion(preds.map((e) => (e as num).toDouble()).toList(), latencia);
+    return Prediccion(preds.map((e) => (e as num).toDouble()).toList());
   }
 
   @override
@@ -211,11 +205,6 @@ class _PaginaPrincipalState extends State<PaginaPrincipal> {
                 child: Image.memory(_rostro!, width: 180, height: 180, fit: BoxFit.cover),
               ),
             ),
-          if (_aviso != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(_aviso!, textAlign: TextAlign.center, style: tema.textTheme.bodySmall),
-            ),
           const SizedBox(height: 16),
           if (_cargando) const Center(child: CircularProgressIndicator()),
           if (_error != null)
@@ -252,7 +241,6 @@ class _TarjetaResultado extends StatelessWidget {
             _Fila('Id', '${pred.id}'),
             _Fila('Nombre', pred.nombre),
             _Fila('Confianza', '${(pred.confianza * 100).toStringAsFixed(1)} %'),
-            _Fila('Latencia', '${pred.latencia.inMilliseconds} ms'),
             if (dudoso)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
