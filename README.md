@@ -37,12 +37,21 @@ python captura.py Ana
 python captura.py Maria
 # ... una vez por persona, 300 fotos cada una
 ```
-Mueve un poco la cabeza, cambia de gesto y, si puedes, de iluminación. Mientras más variadas sean las fotos, mejor reconoce.
+**Opción B (recomendada): con un video del iPhone.** Es la misma cámara que usa la app. Pasa el video a la Mac (AirDrop) y ejecuta:
+```bash
+python extraer_video.py Ana video_ana.mov                 # unas 300-500 caras recortadas
+python extraer_video.py Ana video_luz_dia.mov video_noche.mov
+python extraer_video.py Ana Dataset/Ana/                  # carpeta con fotos (HEIC/JPG/PNG) y videos juntos
+```
+Graba 40-60 s girando la cabeza despacio y cambiando gestos; mejor 2 o 3 videos con luz distinta.
+Al final revisa `data/Ana/` y borra las que no sirvan.
+
+En la webcam, mueve un poco la cabeza, cambia de gesto y, si puedes, de iluminación. Mientras más variadas sean las fotos, mejor reconoce.
 La primera vez, la Mac va a pedir permiso de cámara para la Terminal.
 
 ## 3. Entrenar
 ```bash
-python entrenamiento.py               # ResNet50V2 (default)
+python entrenamiento.py --clase0 Ana   # ResNet50V2; Ana = Id 0 (el profesor pide que la clase 0 sean ustedes)
 python entrenamiento.py --fine-tune   # opcional, si la precisión sale baja
 python entrenamiento.py --modelo cnn  # la CNN de la diapositiva, por si la piden
 ```
@@ -71,7 +80,18 @@ SERVER_URL=http://localhost:8551/v1/models/rostros:predict python cliente.py dat
 ```
 Para borrarlo: `kind delete cluster --name face-lab`.
 
-## 6. GitHub + Docker Hub + Okteto
+## 6. Modelo público en Render (gratis)
+Okteto ya no acepta correo personal, así que el modelo público va en **Render** con un servidor ligero (TFLite) que expone **la misma API que TF Serving**.
+```bash
+# Probar en local (desde la raíz del repo)
+docker build -f render/Dockerfile -t rostros-render .
+docker run -d --name rostros-render -p 8540:8501 rostros-render
+SERVER_URL=http://localhost:8540/v1/models/rostros:predict python cliente.py data/Ana/IMG_0001.jpg
+```
+En Render: **New → Blueprint →** elegir el repo de GitHub (usa `render.yaml`). La URL queda así:
+`https://<servicio>.onrender.com/v1/models/rostros:predict`. El plan gratis se duerme a los 15 min: ábrela antes de usarla.
+
+## 6b. GitHub Actions + Docker Hub (+ Okteto opcional)
 1. Crea el repo **público** `face-lab` en GitHub y sube el código. Las fotos (`data/`) **no** se suben: están en `.gitignore`. El modelo `rostros/1` sí se sube (pesa unos 90 MB).
 2. En Docker Hub crea un *Personal access token* (Account settings → Personal access tokens).
 3. En Okteto crea un *Personal Access Token* y anota tu namespace.

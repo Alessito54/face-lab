@@ -1,0 +1,10 @@
+# Blueprint de Render: New > Blueprint > elegir este repo.
+services:
+  - type: web
+    name: face-lab
+    runtime: docker
+    plan: free
+    dockerfilePath: ./render/Dockerfile
+    dockerContext: .
+    healthCheckPath: /v1/models/rostros
+    autoDeploy: true

@@ -10,3 +10,7 @@ const double umbralConfianza = 0.60;
 
 // Tamaño de entrada del modelo (igual que entrenamiento.py).
 const int tamano = 150;
+
+// Margen alrededor de la cara detectada (25% por lado), igual que MARGEN en recorte.py.
+// El modelo se entrena con este recorte: si lo cambias, cámbialo en los dos lados.
+const double margenRostro = 0.25;

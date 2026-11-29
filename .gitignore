@@ -5,3 +5,11 @@ __pycache__/
 # Solo se sube el modelo entrenado (rostros/1), que es lo que usa el workflow.
 data/
 
+Dataset/
+*.HEIC
+*.heic
+*.MOV
+*.mov
+*.mp4
+entrenamiento.log
+*.keras

@@ -15,6 +15,8 @@ import cv2
 import numpy as np
 import requests
 
+import recorte
+
 SERVER_URL = os.environ.get('SERVER_URL', 'http://localhost:8501/v1/models/rostros:predict')
 TAMANO = 150
 
@@ -23,14 +25,12 @@ def preparar(ruta):
   img = cv2.imread(ruta)
   if img is None:
     raise SystemExit(f'No se pudo leer {ruta}')
-  detector = cv2.CascadeClassifier(cv2.data.haarcascades + 'haarcascade_frontalface_default.xml')
-  caras = detector.detectMultiScale(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY), 1.3, 5)
+  caras = recorte.detectar(img, min_lado=max(60, min(img.shape[:2]) // 10))
   if len(caras):
-    x, y, w, h = max(caras, key=lambda c: c[2] * c[3])  # la cara más grande
-    img = img[y:y + h, x:x + w]
+    img = recorte.recortar(img, recorte.cara_mas_grande(caras))  # mismo recorte que el dataset
   else:
     print('Aviso: no se detectó cara, se usa la imagen completa')
-  img = cv2.resize(img, (TAMANO, TAMANO), interpolation=cv2.INTER_AREA)
+    img = cv2.resize(img, (TAMANO, TAMANO), interpolation=cv2.INTER_AREA)
   return cv2.cvtColor(img, cv2.COLOR_BGR2RGB)  # el modelo espera RGB 0-255
 
 

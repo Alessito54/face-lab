@@ -7,6 +7,8 @@
 #   DOCKER_PASSWORD   -> access token de Docker Hub (Account settings > Personal access tokens)
 #   OKTETO_TOKEN      -> token de Okteto (Settings > Personal Access Tokens)
 #   OKTETO_NAMESPACE  -> tu namespace de Okteto
+# (Okteto ya no permite registrarse con correo personal: el modelo público se sirve en
+#  Render, ver render.yaml. Los pasos de Okteto solo corren si existe OKTETO_TOKEN.)
 # Opcional:
 #   OKTETO_URL        -> URL de tu instancia de Okteto (default https://cloud.okteto.com)
 
@@ -42,37 +44,56 @@ jobs:
     needs: check
     if: needs.check.outputs.existe == 'true'
     runs-on: ubuntu-latest
+    env:
+      # Los pasos se saltan (sin fallar) si faltan los secrets correspondientes
+      HAY_DOCKER: ${{ secrets.DOCKER_USER != '' && secrets.DOCKER_PASSWORD != '' }}
+      HAY_OKTETO: ${{ secrets.OKTETO_TOKEN != '' }}
     steps:
     - uses: actions/checkout@v4
 
+    - name: Aviso si faltan secrets de Docker Hub
+      if: env.HAY_DOCKER != 'true'
+      run: echo "::notice::Sin secrets DOCKER_USER/DOCKER_PASSWORD; no se publica la imagen en Docker Hub."
+
     - name: docker login
+      if: env.HAY_DOCKER == 'true'
       run: echo "${{ secrets.DOCKER_PASSWORD }}" | docker login -u "${{ secrets.DOCKER_USER }}" --password-stdin
 
     - name: Download and run the Docker base image
+      if: env.HAY_DOCKER == 'true'
       run: docker run -d --name serving_base tensorflow/serving
 
     - name: copy model to the Docker image
+      if: env.HAY_DOCKER == 'true'
       run: docker cp ${MODEL_NAME} serving_base:/models/${MODEL_NAME}
 
     - name: Build the custom Docker image
+      if: env.HAY_DOCKER == 'true'
       run: docker commit --change "ENV MODEL_NAME ${MODEL_NAME}" serving_base ${{ secrets.DOCKER_USER }}/tensorflow-${MODEL_NAME}:${{ github.sha }}
 
     - name: Docker Push
+      if: env.HAY_DOCKER == 'true'
       run: docker push ${{ secrets.DOCKER_USER }}/tensorflow-${MODEL_NAME}:${{ github.sha }}
 
     - name: update docker user in k8
+      if: env.HAY_OKTETO == 'true'
       run: sed -i 's/{docker_user}/${{ secrets.DOCKER_USER }}/g' manifests/rostros_k8s.yml
     - name: update model name in k8
+      if: env.HAY_OKTETO == 'true'
       run: sed -i "s/{model_name}/${MODEL_NAME}/g" manifests/rostros_k8s.yml
     - name: update sha in k8
+      if: env.HAY_OKTETO == 'true'
       run: sed -i 's/{github.sha}/${{ github.sha }}/g' manifests/rostros_k8s.yml
     - name: list
+      if: env.HAY_OKTETO == 'true'
       run: cat manifests/rostros_k8s.yml
 
     - name: Instalar Okteto CLI
+      if: env.HAY_OKTETO == 'true'
       run: curl https://get.okteto.com -sSfL | sh
 
     - name: Deploy en Okteto
+      if: env.HAY_OKTETO == 'true'
       env:
         OKTETO_TOKEN: ${{ secrets.OKTETO_TOKEN }}
         OKTETO_URL: ${{ secrets.OKTETO_URL || 'https://cloud.okteto.com' }}

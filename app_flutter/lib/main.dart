@@ -126,20 +126,16 @@ class _PaginaPrincipalState extends State<PaginaPrincipal> {
           width: lado,
           height: lado);
     } else {
-      // La cara más grande, recortada en cuadrado
+      // La cara más grande, en cuadrado y con margen (igual que recorte.py).
       final caja = caras
           .map((f) => f.boundingBox)
           .reduce((a, b) => a.width * a.height >= b.width * b.height ? a : b);
-      final lado = math.max(caja.width, caja.height).round();
-      final cx = caja.center.dx.round();
-      final cy = caja.center.dy.round();
-      final x = (cx - lado ~/ 2).clamp(0, derecha.width - 1);
-      final y = (cy - lado ~/ 2).clamp(0, derecha.height - 1);
-      recorte = img.copyCrop(derecha,
-          x: x,
-          y: y,
-          width: math.min(lado, derecha.width - x),
-          height: math.min(lado, derecha.height - y));
+      var lado = (math.max(caja.width, caja.height) * (1 + 2 * margenRostro)).round();
+      lado = math.min(lado, math.min(derecha.width, derecha.height));
+      // Si se sale de la foto, se recorre hacia dentro (sin deformar el cuadrado)
+      final x = (caja.center.dx - lado / 2).round().clamp(0, derecha.width - lado);
+      final y = (caja.center.dy - lado / 2).round().clamp(0, derecha.height - lado);
+      recorte = img.copyCrop(derecha, x: x, y: y, width: lado, height: lado);
     }
     return img.copyResize(recorte,
         width: tamano, height: tamano, interpolation: img.Interpolation.average);

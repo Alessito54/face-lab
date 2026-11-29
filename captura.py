@@ -14,7 +14,8 @@ import time
 
 import cv2
 
-TAMANO = 150  # mismo tamaño que usa entrenamiento.py
+import recorte
+
 
 parser = argparse.ArgumentParser()
 parser.add_argument('nombre', help='Nombre de la persona (será su carpeta y su etiqueta)')
@@ -36,7 +37,6 @@ cap = cv2.VideoCapture(args.camara)
 if not cap.isOpened():
   raise SystemExit('No se pudo abrir la cámara. En Mac revisa Ajustes > Privacidad > Cámara para la Terminal.')
 
-detector = cv2.CascadeClassifier(cv2.data.haarcascades + 'haarcascade_frontalface_default.xml')
 count = 0
 ultimo = 0.0
 
@@ -45,14 +45,12 @@ while count < args.fotos:
   if not ok:
     break
   frame = cv2.flip(frame, 1)
-  gris = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-  caras = detector.detectMultiScale(gris, scaleFactor=1.3, minNeighbors=5, minSize=(80, 80))
+  caras = recorte.detectar(frame)
 
   vista = frame.copy()
   # Una foto cada 0.1 s para que haya variedad (mueve la cabeza, cambia gestos)
   if len(caras) == 1 and time.time() - ultimo > 0.1:
-    x, y, w, h = caras[0]
-    rostro = cv2.resize(frame[y:y + h, x:x + w], (TAMANO, TAMANO), interpolation=cv2.INTER_AREA)
+    rostro = recorte.recortar(frame, caras[0])  # con margen: cara completa
     cv2.imwrite(os.path.join(carpeta, f'rostro_{inicio + count}.jpg'), rostro)
     count += 1
     ultimo = time.time()

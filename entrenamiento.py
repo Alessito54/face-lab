@@ -3,7 +3,8 @@
 Basado en Entrenamiento.py de IABunnies, con estos cambios:
   * --modelo resnet (default): transfer learning con ResNet50V2 (ImageNet).
   * --modelo cnn: la CNN de la diapositiva (2 Conv + MaxPool + Dense 64).
-  * Las personas se leen de las carpetas de data/ (orden alfabético = Id).
+  * Las personas se leen de las carpetas de data/ (orden alfabético = Id, o --clase0 primero).
+  * Solo se usan los recortes data/<Persona>/rostro_*.jpg (los originales se ignoran).
   * 80% entrenamiento / 20% validación, aumento de datos y EarlyStopping.
   * Se exporta con model.export() (Keras 3); save_model() ya no sirve para TF Serving.
 
@@ -13,7 +14,7 @@ Contrato del modelo (igual para resnet y cnn):
   Id = argmax(salida); nombre = clases[Id]
 
 Uso:
-    python entrenamiento.py
+    python entrenamiento.py --clase0 TuNombre     # tú (o tu equipo) = Id 0
     python entrenamiento.py --modelo cnn --epocas 30
 """
 import argparse
@@ -34,6 +35,9 @@ parser = argparse.ArgumentParser()
 parser.add_argument('--modelo', choices=['resnet', 'cnn'], default='resnet')
 parser.add_argument('--epocas', type=int, default=20)
 parser.add_argument('--data', default='data')
+parser.add_argument('--clase0', default=None,
+                    help='Carpeta de data/ que debe ser el Id 0 (el profesor pide que la clase 0 sean ustedes). '
+                         'Las demás siguen en orden alfabético.')
 parser.add_argument('--fine-tune', action='store_true',
                     help='(solo resnet) después de entrenar, ajusta también las últimas capas de ResNet')
 args = parser.parse_args()
@@ -41,16 +45,49 @@ args = parser.parse_args()
 keras.utils.set_random_seed(42)
 
 # ---------- Datos ----------
-train_ds, val_ds = keras.utils.image_dataset_from_directory(
-    args.data,
-    validation_split=0.2,
-    subset='both',
-    seed=42,
-    image_size=(TAMANO, TAMANO),
-    batch_size=32,
-    label_mode='int',
-)
-clases = train_ds.class_names
+# Orden de las clases = Id. Alfabético, salvo --clase0, que va primero.
+carpetas = sorted(d for d in os.listdir(args.data)
+                  if os.path.isdir(os.path.join(args.data, d)) and not d.startswith('.'))
+if args.clase0:
+  if args.clase0 not in carpetas:
+    raise SystemExit(f'--clase0 {args.clase0!r} no existe en {args.data}/ (hay: {carpetas})')
+  carpetas.remove(args.clase0)
+  carpetas.insert(0, args.clase0)
+
+# Solo se usan los recortes rostro_*.jpg: los originales (fotos completas, videos)
+# pueden estar en la misma carpeta y NO deben entrar al entrenamiento.
+# División 80/20 por persona (estratificada) con semilla fija.
+rng = np.random.default_rng(42)
+rutas_train, etiq_train, rutas_val, etiq_val = [], [], [], []
+for idx, nombre in enumerate(carpetas):
+  archivos = sorted(f for f in os.listdir(os.path.join(args.data, nombre))
+                    if f.startswith('rostro_') and f.lower().endswith('.jpg'))
+  if not archivos:
+    raise SystemExit(f'{args.data}/{nombre} no tiene recortes rostro_*.jpg (usa extraer_video.py o captura.py)')
+  rutas = [os.path.join(args.data, nombre, f) for f in archivos]
+  rng.shuffle(rutas)
+  n_val = max(1, round(len(rutas) * 0.2))
+  rutas_val += rutas[:n_val]; etiq_val += [idx] * n_val
+  rutas_train += rutas[n_val:]; etiq_train += [idx] * (len(rutas) - n_val)
+  print(f'  {idx} {nombre:<15} {len(rutas)} fotos ({len(rutas) - n_val} entrenamiento / {n_val} validación)')
+
+
+def cargar(ruta, etiqueta):
+  img = tf.io.decode_jpeg(tf.io.read_file(ruta), channels=3)  # RGB
+  img = tf.image.resize(img, (TAMANO, TAMANO))                 # float32 0-255
+  return img, etiqueta
+
+
+def crear_ds(rutas, etiquetas, mezclar):
+  ds = tf.data.Dataset.from_tensor_slices((rutas, etiquetas))
+  if mezclar:
+    ds = ds.shuffle(len(rutas), seed=42, reshuffle_each_iteration=True)
+  return ds.map(cargar, num_parallel_calls=tf.data.AUTOTUNE).batch(32)
+
+
+train_ds = crear_ds(rutas_train, etiq_train, True)
+val_ds = crear_ds(rutas_val, etiq_val, False)
+clases = carpetas
 print('Personas (Id -> nombre):', dict(enumerate(clases)))
 if len(clases) < 2:
   raise SystemExit('Se necesitan al menos 2 personas en data/')
@@ -141,16 +178,32 @@ for i, nombre in enumerate(clases):
     print(f'  {i} {nombre:<15} {np.mean(y_pred[m] == i):.0%} ({m.sum()} fotos)')
 
 # ---------- Exportar ----------
-# SavedModel para TF Serving. Se usa tf.saved_model.save con una firma explícita
-# (como en el documento del curso): model.export() guarda los pesos dos veces y con
-# ResNet el archivo pasa de 100 MB, que es el límite de GitHub.
+# SavedModel para TF Serving.
+#  * model.export() funciona en TF Serving pero guarda los pesos dos veces (180 MB con
+#    ResNet, más que el límite de 100 MB de GitHub).
+#  * tf.saved_model.save(model) pesa 90 MB, pero TF Serving no encuentra los pesos
+#    ("Could not find variable ...").
+# Solución: guardar solo la función de predicción y las variables de TensorFlow que usa.
 @tf.function(input_signature=[tf.TensorSpec([None, TAMANO, TAMANO, 3], tf.float32, name='imagen')])
 def serve(imagen):
   return {'output_0': model(imagen, training=False)}
 
 
+funcion = serve.get_concrete_function()
+raiz = tf.Module()
+raiz._all_variables = list(funcion.variables)
+raiz.serve = serve
 shutil.rmtree(EXPORT_PATH, ignore_errors=True)
-tf.saved_model.save(model, EXPORT_PATH, signatures={'serving_default': serve})
+tf.saved_model.save(raiz, EXPORT_PATH, signatures={'serving_default': funcion})
+model.save(f'{MODEL_NAME}.keras')  # copia completa (fuera de git) para re-exportar sin reentrenar
+
+# TFLite (float16, ~47 MB) para el servidor ligero de Render (render/servidor.py).
+# Da las mismas predicciones que el SavedModel (verificado: diferencia < 0.001).
+conv = tf.lite.TFLiteConverter.from_saved_model(EXPORT_PATH, signature_keys=['serving_default'])
+conv.optimizations = [tf.lite.Optimize.DEFAULT]
+conv.target_spec.supported_types = [tf.float16]
+with open(f'{MODEL_NAME}.tflite', 'wb') as f:
+  f.write(conv.convert())
 with open('clases.json', 'w', encoding='utf-8') as f:
   json.dump(clases, f, ensure_ascii=False, indent=2)
 
@@ -164,4 +217,4 @@ if os.path.isdir(os.path.dirname(dart)):
       f.write(f"  {json.dumps(c, ensure_ascii=False)},\n")
     f.write('];\n')
 
-print(f'\nModelo exportado en {EXPORT_PATH}/ ; clases en clases.json y {dart}')
+print(f'\nModelo exportado en {EXPORT_PATH}/ y {MODEL_NAME}.tflite ; clases en clases.json y {dart}')
