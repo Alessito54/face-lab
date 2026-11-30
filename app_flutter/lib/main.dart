@@ -14,6 +14,16 @@ import 'config.dart';
 
 void main() => runApp(const FaceLabApp());
 
+/// Probabilidad (0-1) como porcentaje con [decimales]. Nunca muestra 100:
+/// un modelo nunca está 100% seguro, así que el máximo es 99.9999 (o 99.9 con 1 decimal).
+String porcentaje(double p, int decimales) {
+  final tope = 100 - 1 / math.pow(10, decimales);
+  final valor = (p * 100).clamp(0, tope).toDouble();
+  final texto = valor.toStringAsFixed(decimales);
+  // Si al redondear sale "100.0…", usar el tope
+  return double.parse(texto) >= 100 ? tope.toStringAsFixed(decimales) : texto;
+}
+
 class FaceLabApp extends StatelessWidget {
   const FaceLabApp({super.key});
 
@@ -240,7 +250,7 @@ class _TarjetaResultado extends StatelessWidget {
             const SizedBox(height: 12),
             _Fila('Id', '${pred.id}'),
             _Fila('Nombre', pred.nombre),
-            _Fila('Confianza', '${(pred.confianza * 100).toStringAsFixed(1)} %'),
+            _Fila('Confianza', '${porcentaje(pred.confianza, 4)} %'),
             if (dudoso)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
@@ -261,7 +271,7 @@ class _TarjetaResultado extends StatelessWidget {
                     Expanded(child: LinearProgressIndicator(value: pred.probabilidades[i])),
                     SizedBox(
                       width: 52,
-                      child: Text('${(pred.probabilidades[i] * 100).toStringAsFixed(0)}%',
+                      child: Text('${porcentaje(pred.probabilidades[i], 1)}%',
                           textAlign: TextAlign.right),
                     ),
                   ],
