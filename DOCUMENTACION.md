@@ -124,8 +124,8 @@ captura.py ─► data/<Persona>/*.jpg ─► entrenamiento.py ─► rostros/1/
 - [x] **Probar TF Serving en Docker local** (funciona, ver sección 5).
 - [x] **Kubernetes local** (hecho, ver sección 5).
 - [x] Repo público `https://github.com/Alessito54/face-lab` (workflow en verde).
-- [ ] **Secrets en GitHub:** `DOCKER_USER=alessandro117`, `DOCKER_PASSWORD` (token de Docker Hub, Read & Write) y `RENDER_DEPLOY_HOOK`. Okteto (`OKTETO_TOKEN`, `OKTETO_NAMESPACE`, `OKTETO_URL`) es opcional.
-- [ ] **Render desde Docker Hub (2026-12-01):** el workflow y `render.yaml` ya están cambiados (sin probar todavía). Falta: secrets → push → que el workflow suba la imagen → en Render, servicio *Image* con `docker.io/alessandro117/face-lab-render:latest` → copiar su Deploy Hook al secret. Si la URL de Render cambia, actualizar `app_flutter/lib/config.dart` y reinstalar la app.
+- [x] **Secrets en GitHub:** `DOCKER_USER`, `DOCKER_PASSWORD` y `RENDER_DEPLOY_HOOK` (2026-12-02). Okteto es opcional.
+- [x] **Render desde Docker Hub (2026-12-02):** el servicio `face-lab-9sdr` usa *Existing Image* `docker.io/alessandro117/face-lab-render:latest` (misma URL). Probado de punta a punta: workflow → Docker Hub (`face-lab-render` y `tensorflow-rostros`, tags `latest` y `<sha>`) → Deploy Hook → Render en línea, Mauricio 99.4% desde internet.
 - Flujo después de entrenar: `python entrenamiento.py` → `git add rostros rostros.tflite clases.json app_flutter/lib/clases.dart` → commit + push → el workflow hace lo demás.
 - [ ] **Avisar al profesor** que Okteto exige correo de empresa y que el modelo se publica en **Render** con la misma API.
 - [x] **Render** (hecho). Referencia: render.com → New → **Blueprint** → elegir el repo (usa `render.yaml`). Anotar la URL `https://<servicio>.onrender.com/v1/models/rostros:predict`. El plan gratis se duerme a los 15 min sin uso: abrir la URL antes de la demostración.
