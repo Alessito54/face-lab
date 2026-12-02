@@ -49,7 +49,7 @@ extraccion/ ─► data/<Persona>/rostro_*.jpg ─► Entrenamiento.py ─► re
 | Archivo | Qué hace |
 |---|---|
 | `Entrenamiento.py` | **Igual al `Entrenamiento.py` de IABunnies**: cv2 en grises, `LabelEncoder`, `train_test_split` 80/20, `/255`, CNN `Conv2D(32)→MaxPool→Conv2D(64)→MaxPool→Flatten→Dense(64)→Dense(softmax)`, Adam, 10 épocas. Cambios mínimos: `listaPersonas` con las 5 personas, solo lee `rostro_*`, y exporta con `model.export()` (Keras 3 ya no guarda SavedModel con `save_model`) en `reconocimiento-rostro/1/` (~41 MB) |
-| `prueba.py` | Cliente (estructura de `flowers_client.py`): `SERVER_URL` por variable de entorno, una línea `image = ...` por persona (las demás comentadas), recorta la cara, la pasa a gris /255 y muestra probabilidades, Id, nombre y latencia |
+| `prueba.py` | El `prueba.py` de IABunnies adaptado: `SERVER_URL` local (`localhost:8501`), una línea `img = Image.open(...)` por persona (las demás comentadas), gris `/255`, `[1,150,150,1]`, imprime la respuesta, el Id, el nombre con su % y la latencia. Usa recortes `rostro_*.jpg` (no recorta caras de fotos completas) |
 | `extraccion/AlmacenarRostros.py` | Webcam + Haar → recortes de 150×150 en `data/<Nombre>/` (nombre de IABunnies). Uso: `python extraccion/AlmacenarRostros.py Nombre [--fotos 300]` |
 | `extraccion/extraer_video.py` | Saca caras de videos y fotos (HEIC del iPhone vía `sips`, JPG, PNG): un fotograma cada 0.15 s, Haar, descarta casi duplicados, `--rotar` para videos acostados |
 | `extraccion/recorte.py` | Detección Haar + recorte cuadrado con margen del 25%. `recortar_cara()` (PIL) la usa `prueba.py` |

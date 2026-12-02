@@ -49,8 +49,7 @@ Usa `listaPersonas` (dentro del script) y solo los recortes `data/<Persona>/rost
 docker build --build-arg BASE_IMAGE=emacski/tensorflow-serving:latest -t reconocimiento-rostro:local .
 docker run -d --name reconocimiento-rostro -p 8501:8501 reconocimiento-rostro:local
 curl http://localhost:8501/v1/models/reconocimiento-rostro     # "state": "AVAILABLE"
-venv/bin/python prueba.py                                       # usa la línea image = ... activa
-venv/bin/python prueba.py data/Ana/rostro_0.jpg                 # o una foto en particular
+venv/bin/python prueba.py      # usa la línea img = Image.open(...) que esté sin comentar
 ```
 
 ## 5. Kubernetes local (kind, 3 nodos)
@@ -60,7 +59,7 @@ kind load docker-image reconocimiento-rostro:local --name face-lab
 kubectl apply -f k8s-local/k8s-local.yml
 kubectl get nodes
 curl http://localhost:8551/v1/models/reconocimiento-rostro
-SERVER_URL=http://localhost:8551/v1/models/reconocimiento-rostro:predict venv/bin/python prueba.py
+# para probar kind: en prueba.py cambia SERVER_URL a http://localhost:8551/v1/models/reconocimiento-rostro:predict
 ```
 Para borrarlo: `kind delete cluster --name face-lab`.
 
