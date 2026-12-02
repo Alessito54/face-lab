@@ -1,13 +1,3 @@
-"""Captura de rostros con la webcam (basado en AlmacenarRostros.py de IABunnies).
-
-Uso:
-    python captura.py Nombre            # 300 fotos por defecto
-    python captura.py Nombre --fotos 400
-
-Guarda los rostros recortados (150x150, a color) en data/<Nombre>/.
-Si la carpeta ya existe, agrega fotos nuevas sin borrar las anteriores.
-Teclas: ESC para terminar antes.
-"""
 import argparse
 import os
 import time
@@ -32,7 +22,6 @@ for s in range(3, 0, -1):
   print(f'Abriendo cámara en {s}...')
   time.sleep(1)
 
-# En Mac/Linux se usa el backend por defecto (CAP_DSHOW es solo de Windows)
 cap = cv2.VideoCapture(args.camara)
 if not cap.isOpened():
   raise SystemExit('No se pudo abrir la cámara. En Mac revisa Ajustes > Privacidad > Cámara para la Terminal.')
@@ -48,9 +37,8 @@ while count < args.fotos:
   caras = recorte.detectar(frame)
 
   vista = frame.copy()
-  # Una foto cada 0.1 s para que haya variedad (mueve la cabeza, cambia gestos)
   if len(caras) == 1 and time.time() - ultimo > 0.1:
-    rostro = recorte.recortar(frame, caras[0])  # con margen: cara completa
+    rostro = recorte.recortar(frame, caras[0])
     cv2.imwrite(os.path.join(carpeta, f'rostro_{inicio + count}.jpg'), rostro)
     count += 1
     ultimo = time.time()

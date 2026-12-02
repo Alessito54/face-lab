@@ -1,12 +1,3 @@
-"""Cliente de prueba para TF Serving (como model_client.py del documento del curso).
-
-Uso:
-    python cliente.py foto.jpg
-    SERVER_URL=https://rostros-service-<namespace>.cloud.okteto.net/v1/models/rostros:predict python cliente.py foto.jpg
-
-Recorta la cara (Haar, igual que captura.py), la reduce a 150x150 RGB y la manda
-a TF Serving. Muestra el Id (argmax) y el nombre (clases.json).
-"""
 import json
 import os
 import sys
@@ -27,11 +18,11 @@ def preparar(ruta):
     raise SystemExit(f'No se pudo leer {ruta}')
   caras = recorte.detectar(img, min_lado=max(60, min(img.shape[:2]) // 10))
   if len(caras):
-    img = recorte.recortar(img, recorte.cara_mas_grande(caras))  # mismo recorte que el dataset
+    img = recorte.recortar(img, recorte.cara_mas_grande(caras))
   else:
     print('Aviso: no se detectó cara, se usa la imagen completa')
     img = cv2.resize(img, (TAMANO, TAMANO), interpolation=cv2.INTER_AREA)
-  return cv2.cvtColor(img, cv2.COLOR_BGR2RGB)  # el modelo espera RGB 0-255
+  return cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
 
 
 def main():

@@ -1,22 +1,15 @@
-# Basado en el workflow del curso (modelops_devops.docx) y en IABunnies.
-# En cada push a main: construye la imagen de TF Serving con el modelo,
-# la sube a Docker Hub y la despliega en Okteto.
-#
-# Secrets requeridos (Settings > Secrets and variables > Actions):
-#   DOCKER_USER       -> usuario de Docker Hub
-#   DOCKER_PASSWORD   -> access token de Docker Hub (Account settings > Personal access tokens)
-#   OKTETO_TOKEN      -> token de Okteto (Settings > Personal Access Tokens)
-#   OKTETO_NAMESPACE  -> tu namespace de Okteto
-# (Okteto ya no permite registrarse con correo personal: el modelo público se sirve en
-#  Render, ver render.yaml. Los pasos de Okteto solo corren si existe OKTETO_TOKEN.)
-# Opcional:
-#   OKTETO_URL        -> URL de tu instancia de Okteto (default https://cloud.okteto.com)
-
 name: Modelops deploy rostros
 
 on:
   push:
     branches: [ main ]
+    paths:
+      - 'rostros/**'
+      - 'rostros.tflite'
+      - 'clases.json'
+      - 'Dockerfile'
+      - 'render/**'
+      - '.github/workflows/modelops.yml'
   workflow_dispatch:
 
 env:
@@ -32,74 +25,101 @@ jobs:
     - name: Verificar que el modelo exista
       id: modelo
       run: |
-        if [ -f "${MODEL_NAME}/1/saved_model.pb" ]; then
-          ls -R ${MODEL_NAME}
+        if [ -f "${MODEL_NAME}/1/saved_model.pb" ] && [ -f "${MODEL_NAME}.tflite" ]; then
+          ls -R ${MODEL_NAME}; ls -lh ${MODEL_NAME}.tflite clases.json
           echo "existe=true" >> "$GITHUB_OUTPUT"
         else
-          echo "::notice::Todavía no hay modelo en ${MODEL_NAME}/1/ — entrena con entrenamiento.py y haz push. Se omite el deploy."
+          echo "::notice::Todavía no hay modelo (${MODEL_NAME}/1/ y ${MODEL_NAME}.tflite) — entrena con entrenamiento.py y haz push. Se omite el deploy."
           echo "existe=false" >> "$GITHUB_OUTPUT"
         fi
 
-  deploy:
+  imagenes:
     needs: check
     if: needs.check.outputs.existe == 'true'
     runs-on: ubuntu-latest
     env:
-      # Los pasos se saltan (sin fallar) si faltan los secrets correspondientes
       HAY_DOCKER: ${{ secrets.DOCKER_USER != '' && secrets.DOCKER_PASSWORD != '' }}
-      HAY_OKTETO: ${{ secrets.OKTETO_TOKEN != '' }}
+      HAY_RENDER: ${{ secrets.RENDER_DEPLOY_HOOK != '' }}
     steps:
     - uses: actions/checkout@v4
 
-    - name: Aviso si faltan secrets de Docker Hub
+    - name: Faltan secrets de Docker Hub
       if: env.HAY_DOCKER != 'true'
-      run: echo "::notice::Sin secrets DOCKER_USER/DOCKER_PASSWORD; no se publica la imagen en Docker Hub."
+      run: |
+        echo "::error::Faltan los secrets DOCKER_USER y/o DOCKER_PASSWORD: no se puede subir la imagen a Docker Hub."
+        exit 1
+
+    - uses: docker/setup-buildx-action@v3
 
     - name: docker login
-      if: env.HAY_DOCKER == 'true'
-      run: echo "${{ secrets.DOCKER_PASSWORD }}" | docker login -u "${{ secrets.DOCKER_USER }}" --password-stdin
+      uses: docker/login-action@v3
+      with:
+        username: ${{ secrets.DOCKER_USER }}
+        password: ${{ secrets.DOCKER_PASSWORD }}
 
-    - name: Download and run the Docker base image
-      if: env.HAY_DOCKER == 'true'
-      run: docker run -d --name serving_base tensorflow/serving
+    - name: Imagen TF Serving (curso / Kubernetes)
+      uses: docker/build-push-action@v6
+      with:
+        context: .
+        file: Dockerfile
+        platforms: linux/amd64
+        push: true
+        tags: |
+          ${{ secrets.DOCKER_USER }}/tensorflow-${{ env.MODEL_NAME }}:latest
+          ${{ secrets.DOCKER_USER }}/tensorflow-${{ env.MODEL_NAME }}:${{ github.sha }}
 
-    - name: copy model to the Docker image
-      if: env.HAY_DOCKER == 'true'
-      run: docker cp ${MODEL_NAME} serving_base:/models/${MODEL_NAME}
+    - name: Imagen ligera para Render (TFLite)
+      uses: docker/build-push-action@v6
+      with:
+        context: .
+        file: render/Dockerfile
+        platforms: linux/amd64
+        push: true
+        tags: |
+          ${{ secrets.DOCKER_USER }}/face-lab-render:latest
+          ${{ secrets.DOCKER_USER }}/face-lab-render:${{ github.sha }}
 
-    - name: Build the custom Docker image
-      if: env.HAY_DOCKER == 'true'
-      run: docker commit --change "ENV MODEL_NAME ${MODEL_NAME}" serving_base ${{ secrets.DOCKER_USER }}/tensorflow-${MODEL_NAME}:${{ github.sha }}
+    - name: Render toma la imagen nueva
+      if: env.HAY_RENDER == 'true'
+      env:
+        HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+        IMAGEN: docker.io/${{ secrets.DOCKER_USER }}/face-lab-render:${{ github.sha }}
+      run: |
+        IMG=$(python3 -c 'import os,urllib.parse;print(urllib.parse.quote(os.environ["IMAGEN"],safe=""))')
+        curl -fsS -X POST "${HOOK}&imgURL=${IMG}"
+        echo "Render desplegando ${IMAGEN}"
 
-    - name: Docker Push
-      if: env.HAY_DOCKER == 'true'
-      run: docker push ${{ secrets.DOCKER_USER }}/tensorflow-${MODEL_NAME}:${{ github.sha }}
+    - name: Sin deploy hook de Render
+      if: env.HAY_RENDER != 'true'
+      run: echo "::warning::Falta el secret RENDER_DEPLOY_HOOK; la imagen está en Docker Hub pero Render no se actualizó."
 
-    - name: update docker user in k8
+  okteto:
+    needs: imagenes
+    if: needs.imagenes.result == 'success'
+    runs-on: ubuntu-latest
+    env:
+      HAY_OKTETO: ${{ secrets.OKTETO_TOKEN != '' }}
+    steps:
+    - uses: actions/checkout@v4
+    - name: Preparar manifiesto
       if: env.HAY_OKTETO == 'true'
-      run: sed -i 's/{docker_user}/${{ secrets.DOCKER_USER }}/g' manifests/rostros_k8s.yml
-    - name: update model name in k8
-      if: env.HAY_OKTETO == 'true'
-      run: sed -i "s/{model_name}/${MODEL_NAME}/g" manifests/rostros_k8s.yml
-    - name: update sha in k8
-      if: env.HAY_OKTETO == 'true'
-      run: sed -i 's/{github.sha}/${{ github.sha }}/g' manifests/rostros_k8s.yml
-    - name: list
-      if: env.HAY_OKTETO == 'true'
-      run: cat manifests/rostros_k8s.yml
-
-    - name: Instalar Okteto CLI
-      if: env.HAY_OKTETO == 'true'
-      run: curl https://get.okteto.com -sSfL | sh
-
+      run: |
+        sed -i 's/{docker_user}/${{ secrets.DOCKER_USER }}/g' manifests/rostros_k8s.yml
+        sed -i "s/{model_name}/${MODEL_NAME}/g" manifests/rostros_k8s.yml
+        sed -i 's/{github.sha}/${{ github.sha }}/g' manifests/rostros_k8s.yml
+        cat manifests/rostros_k8s.yml
     - name: Deploy en Okteto
       if: env.HAY_OKTETO == 'true'
       env:
         OKTETO_TOKEN: ${{ secrets.OKTETO_TOKEN }}
         OKTETO_URL: ${{ secrets.OKTETO_URL || 'https://cloud.okteto.com' }}
       run: |
+        curl https://get.okteto.com -sSfL | sh
         okteto context use "$OKTETO_URL" --token "$OKTETO_TOKEN" --namespace "${{ secrets.OKTETO_NAMESPACE }}"
         okteto kubeconfig
         kubectl apply -f manifests/rostros_k8s.yml
         kubectl rollout status deployment/${MODEL_NAME}-deployment --timeout=300s
         kubectl get pods,svc,ingress -o wide
+    - name: Okteto omitido
+      if: env.HAY_OKTETO != 'true'
+      run: echo "::notice::Sin OKTETO_TOKEN; se omite Okteto (el modelo público está en Render)."

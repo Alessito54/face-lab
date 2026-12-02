@@ -1,6 +1,6 @@
 # face-lab: documentación del proyecto
 
-> Última actualización: 2026-11-26
+> Última actualización: 2026-12-01
 > Para los pasos de uso (comandos), ver [README.md](README.md). Este archivo explica **qué se hizo, por qué y qué falta**.
 
 ---
@@ -49,11 +49,11 @@ captura.py ─► data/<Persona>/*.jpg ─► entrenamiento.py ─► rostros/1/
 | Archivo | Qué hace |
 |---|---|
 | `captura.py` | Webcam + Haar Cascade → recortes de 150×150 a color en `data/<Nombre>/`. Si la carpeta ya existe, agrega fotos. Uso: `python captura.py Nombre [--fotos 300]` |
-| `entrenamiento.py` | `--modelo resnet` (default, ResNet50V2 congelada + Dense) o `--modelo cnn` (la de la diapositiva). Usa **solo `data/<Persona>/rostro_*.jpg`** (los originales en la misma carpeta se ignoran). Validación 80/20 por persona, aumento de datos, EarlyStopping, `--fine-tune` opcional. `--clase0 <Nombre>` fuerza quién es el Id 0. Exporta `rostros/1/`, `clases.json` y `clases.dart` |
+| `entrenamiento.py` | **Misma estructura que `app-flowers.py`** del curso (cv2 + `pandas.get_dummies` + shuffle + `keras.Sequential` + `Adam(0.001)` + predicción de prueba). Cambios para caras: `data/`, solo `rostro_*.jpg`, 150×150 RGB 0-255, ResNet50V2 congelada + Dense(128, tanh) + Dense(softmax), 10 épocas con `validation_split=0.2`, exportación compacta en vez de `model.export()`, y genera `rostros.tflite`, `clases.json` y `clases.dart`. Id = orden alfabético de `data/` |
 | `extraer_video.py` | Saca caras de videos y fotos (HEIC del iPhone vía `sips`, JPG, PNG; acepta carpetas con ambos): un fotograma cada 0.15 s, Haar, descarta casi duplicados, `--rotar 90/180/270` para videos acostados, guarda en `data/<Nombre>/`. Recomendado con videos del iPhone (misma cámara que la app) |
 | `recorte.py` | Detección Haar + **recorte cuadrado con margen del 25%** (cara completa: cabello, orejas, barbilla). Lo usan `captura.py`, `extraer_video.py` y `cliente.py`; la app usa el mismo margen (`margenRostro` en `config.dart`) |
 | `render/servidor.py` | Servidor **ligero** (TFLite, ~176 MB de RAM) con la **misma API que TF Serving** (`GET /v1/models/rostros`, `POST /v1/models/rostros:predict`). Para Render gratis (512 MB), donde TF Serving con ResNet (~470 MB) no cabe |
-| `render/Dockerfile`, `render.yaml` | Imagen `python:3.12-slim` + `ai-edge-litert` y *Blueprint* de Render (plan free, health check `/v1/models/rostros`). Se construye desde la raíz: `docker build -f render/Dockerfile .` |
+| `render/Dockerfile`, `render.yaml` | Imagen `python:3.12-slim` + `ai-edge-litert` (se construye desde la raíz: `docker build -f render/Dockerfile .`). El *Blueprint* de Render ya no construye desde el repo: usa la imagen `alessandro117/face-lab-render` de Docker Hub (`runtime: image`, plan free, health check `/v1/models/rostros`) |
 | `rostros.tflite` | El mismo modelo ResNet en TFLite float16 (47 MB), generado por `entrenamiento.py`. Mismas predicciones que el SavedModel (100/100 iguales, diferencia < 0.001) |
 | `cliente.py` | Cliente Python para TF Serving: recorta la cara y muestra Id, nombre, confianza y latencia. `SERVER_URL` se configura por variable de entorno |
 | `Dockerfile` | TF Serving + modelo. `BASE_IMAGE` se puede cambiar (en Mac arm64 se usa emacski) |
@@ -61,14 +61,14 @@ captura.py ─► data/<Persona>/*.jpg ─► entrenamiento.py ─► rostros/1/
 | `k8s-local/rostros-local.yml` | Deployment con 2 réplicas (imagen `rostros:local`, `imagePullPolicy: Never`) + Service NodePort |
 | `manifests/rostros_k8s.yml` | Manifiesto para Okteto, con placeholders `{model_name}`, `{docker_user}` y `{github.sha}` que llena el workflow |
 | `okteto.yml` | `kubectl apply -f manifests` (formato del curso) |
-| `.github/workflows/modelops.yml` | Push a `main` → imagen con `docker commit` → push a Docker Hub → deploy con Okteto CLI + kubectl |
+| `.github/workflows/modelops.yml` | Push a `main` que cambie el modelo (`rostros/**`, `rostros.tflite`, `clases.json`, Dockerfiles) → construye y sube a Docker Hub `tensorflow-rostros` (TF Serving) y `face-lab-render` (TFLite), con tags `latest` y `<sha>` → llama al Deploy Hook de Render con la imagen del commit → Okteto opcional |
 | `app_flutter/` | App móvil. `lib/main.dart` (UI + ML Kit + HTTP), `lib/config.dart` (URL y umbral), `lib/clases.dart` (generado), `setup.sh` (genera android/ios, dependencias y permisos) |
 
 ---
 
 ## 4. Decisiones tomadas y por qué
 
-1. **ResNet en vez de la CNN de la diapositiva.** La rúbrica dice "(Resnet)" y vale 40 puntos. La diapositiva dice "use this model" (la CNN de IABunnies). Usamos **ResNet50V2 con transfer learning** y dejamos la CNN como `--modelo cnn`. Las dos tienen el mismo contrato, así que cambiar entre ellas no rompe nada. *Pendiente: confirmar con el profesor.*
+1. **ResNet en vez de la CNN de la diapositiva.** La rúbrica dice "(Resnet)" y vale 40 puntos. La diapositiva dice "use this model" (la CNN de IABunnies). Usamos **ResNet50V2 con transfer learning** El script sigue la estructura de `app-flowers.py` (la actividad es cambiar flores por caras); la opción `--modelo cnn` se quitó el 2026-12-01. *Pendiente: confirmar con el profesor.*
 2. **Entrada RGB de 150×150 en vez de gris.** ResNet necesita 3 canales. La CNN también se cambió a RGB para mantener un solo contrato.
 3. **Exportación "compacta compatible".** `model.export()` (Keras 3) funciona en TF Serving pero guarda los pesos dos veces (**180 MB**, más que el límite de 100 MB de GitHub). `tf.saved_model.save(model)` pesa 90 MB, pero **TF Serving falla al predecir** (`Could not find variable ...`). La solución (en `entrenamiento.py`) es guardar un `tf.Module` con solo la función `serve` y `_all_variables = concrete_function.variables`: **90 MB y funciona en TF Serving**. También se guarda `rostros.keras` (fuera de git) para re-exportar sin reentrenar.
 4. **`opencv-python==4.14.0.94`.** OpenCV 5.x quitó `cv2.CascadeClassifier` (Haar), que usan `captura.py` y `cliente.py`.
@@ -110,17 +110,23 @@ captura.py ─► data/<Persona>/*.jpg ─► entrenamiento.py ─► rostros/1/
 
 - **Render (2026-11-28):** repo `Alessito54/face-lab` conectado como Blueprint. `https://face-lab-9sdr.onrender.com` → `AVAILABLE`, 5/5 personas correctas desde internet (0.7–1.8 s por foto en el plan gratis). La app usa esa URL (timeout de 90 s por si Render está dormido) y está reinstalada en el iPhone.
 
+- **Limpieza (2026-12-01):** sin comentarios ni docstrings en el código (`.py`, `.dart`, Dockerfiles, YAML, `setup.sh`). Se quitó código sin uso: CORS/`OPTIONS` y `/health` de `render/servidor.py` (la app es nativa) y el `lr` duplicado de `entrenamiento.py`. Verificado: `flutter analyze` sin problemas, `flutter test` 3/3, y el servidor de Render en Docker local reconoce bien (Jared, 99.8%).
+
+- **`entrenamiento.py` al estilo `app-flowers.py` (2026-12-01):** 64 de las 86 líneas de flowers quedan idénticas. Reentrenado: `val_accuracy` 100% las 10 épocas, `rostros/1` de 95 MB, `rostros.tflite` de 48 MB. Probado en TF Serving (emacski) y en el servidor de Render con fotos originales no usadas en el entrenamiento: 5/5 correctas. Se quitó el aumento de datos y EarlyStopping; si en la app falla con luz o ángulos distintos, ese es el primer sospechoso. Requiere `pandas`.
+
 ## 6. Qué falta (en orden)
 
 - [ ] **Confirmar con el profesor** si es ResNet o la CNN de la diapositiva.
-- [ ] **Confirmar con el profesor** qué significa "la clase 0 son ustedes": ¿tú solo como Id 0, o todo el equipo en una carpeta? Entrenar con `--clase0 <Nombre>`.
+- [ ] **Confirmar con el profesor** qué significa "la clase 0 son ustedes": ¿tú solo como Id 0, o todo el equipo en una carpeta? Hoy Alessandro es Id 0 por orden alfabético.
 - [x] Las 5 personas tienen fotos: Alessandro, Daiana, Dany, Jared y Mauricio.
 - [ ] (Opcional) Mauricio: unos 15-20 s más de video para llegar a 500 (tiene 414). (mejor con video del iPhone + `extraer_video.py`). El profesor **no permite datasets públicos**. Todavía no hay nombres ni fotos: `python captura.py <Nombre>`, unas 300 por persona.
-- [x] **Entrenar con las fotos reales** (hecho, ver sección 5) (`python entrenamiento.py`) y revisar la precisión por persona. Si sale baja, usar `--fine-tune` o tomar más fotos variadas.
+- [x] **Entrenar con las fotos reales** (hecho, ver sección 5) (`python entrenamiento.py`) y revisar la precisión por persona. Si sale baja, tomar más fotos variadas.
 - [x] **Probar TF Serving en Docker local** (funciona, ver sección 5).
 - [x] **Kubernetes local** (hecho, ver sección 5).
 - [x] Repo público `https://github.com/Alessito54/face-lab` (workflow en verde).
-- [ ] **Secrets en GitHub:** `DOCKER_USER=alessandro117`, `DOCKER_PASSWORD` (token de Docker Hub), `OKTETO_TOKEN`, `OKTETO_NAMESPACE` y, opcional, `OKTETO_URL`.
+- [ ] **Secrets en GitHub:** `DOCKER_USER=alessandro117`, `DOCKER_PASSWORD` (token de Docker Hub, Read & Write) y `RENDER_DEPLOY_HOOK`. Okteto (`OKTETO_TOKEN`, `OKTETO_NAMESPACE`, `OKTETO_URL`) es opcional.
+- [ ] **Render desde Docker Hub (2026-12-01):** el workflow y `render.yaml` ya están cambiados (sin probar todavía). Falta: secrets → push → que el workflow suba la imagen → en Render, servicio *Image* con `docker.io/alessandro117/face-lab-render:latest` → copiar su Deploy Hook al secret. Si la URL de Render cambia, actualizar `app_flutter/lib/config.dart` y reinstalar la app.
+- Flujo después de entrenar: `python entrenamiento.py` → `git add rostros rostros.tflite clases.json app_flutter/lib/clases.dart` → commit + push → el workflow hace lo demás.
 - [ ] **Avisar al profesor** que Okteto exige correo de empresa y que el modelo se publica en **Render** con la misma API.
 - [x] **Render** (hecho). Referencia: render.com → New → **Blueprint** → elegir el repo (usa `render.yaml`). Anotar la URL `https://<servicio>.onrender.com/v1/models/rostros:predict`. El plan gratis se duerme a los 15 min sin uso: abrir la URL antes de la demostración.
 - [ ] Revisar que el workflow de GitHub Actions corra en verde (Docker Hub opcional; los pasos de Okteto se saltan sin token).

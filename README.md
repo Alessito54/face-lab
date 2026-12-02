@@ -51,9 +51,7 @@ La primera vez, la Mac va a pedir permiso de cámara para la Terminal.
 
 ## 3. Entrenar
 ```bash
-python entrenamiento.py --clase0 Ana   # ResNet50V2; Ana = Id 0 (el profesor pide que la clase 0 sean ustedes)
-python entrenamiento.py --fine-tune   # opcional, si la precisión sale baja
-python entrenamiento.py --modelo cnn  # la CNN de la diapositiva, por si la piden
+python entrenamiento.py   # mismo esquema que app-flowers.py, con ResNet50V2; Id = orden alfabético de data/
 ```
 Genera `rostros/1/` (para TF Serving), `clases.json` y `app_flutter/lib/clases.dart`.
 Al final imprime la precisión en validación, es decir, con fotos que el modelo no vio.

@@ -1,14 +1,7 @@
-"""Recorte de rostro común para captura.py, extraer_video.py y cliente.py.
-
-El cuadro de Haar es muy ajustado (cejas a boca). Se agrega un MARGEN para que
-salga la cara completa (frente, barbilla, orejas). La app Flutter
-(app_flutter/lib/main.dart) usa el mismo margen: si lo cambias aquí, cámbialo allá
-y vuelve a generar el dataset y a entrenar.
-"""
 import cv2
 
 TAMANO = 150
-MARGEN = 0.25  # 25% del lado de la cara en cada dirección
+MARGEN = 0.25
 
 _detector = None
 
@@ -21,18 +14,12 @@ def detector():
 
 
 def detectar(img_bgr, min_lado=80):
-  """Regresa la lista de cuadros (x, y, w, h) de caras encontradas."""
   gris = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2GRAY)
   return detector().detectMultiScale(gris, scaleFactor=1.2, minNeighbors=6,
                                      minSize=(min_lado, min_lado))
 
 
 def recortar(img_bgr, caja, margen=MARGEN, tamano=TAMANO):
-  """Recorte cuadrado centrado en la cara, con margen, redimensionado a tamano x tamano.
-
-  Si el cuadro con margen se sale de la imagen, se recorre hacia dentro; si aun así
-  no cabe, se usa el lado más grande posible.
-  """
   x, y, w, h = [int(v) for v in caja]
   alto, ancho = img_bgr.shape[:2]
   lado = int(round(max(w, h) * (1 + 2 * margen)))

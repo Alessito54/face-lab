@@ -1,15 +1,3 @@
-"""Servidor ligero del modelo (TFLite) con la MISMA API REST que TF Serving.
-
-Pensado para Render (plan gratis, 512 MB): TF Serving con ResNet usa ~470 MB, este
-servidor ~150 MB. La app Flutter y cliente.py funcionan igual, solo cambia la URL.
-
-  GET  /v1/models/rostros            -> estado (como TF Serving: "AVAILABLE")
-  POST /v1/models/rostros:predict    -> {"instances": [img 150x150x3 RGB 0-255, ...]}
-                                        <- {"predictions": [[p0..p4], ...]}
-  GET  /                             -> info y lista de clases
-
-Escucha en el puerto $PORT (Render lo define) o 8501 por defecto.
-"""
 import json
 import os
 import threading
@@ -25,7 +13,7 @@ MAX_LOTE = 8
 
 interprete = Interpreter(model_path=RUTA_TFLITE, num_threads=1)
 ejecutar = interprete.get_signature_runner('serving_default')
-candado = threading.Lock()  # el intérprete de TFLite no es seguro entre hilos
+candado = threading.Lock()
 
 try:
   with open('clases.json', encoding='utf-8') as f:
@@ -50,22 +38,14 @@ class Manejador(BaseHTTPRequestHandler):
     self.send_response(codigo)
     self.send_header('Content-Type', 'application/json')
     self.send_header('Content-Length', str(len(cuerpo)))
-    self.send_header('Access-Control-Allow-Origin', '*')
     self.end_headers()
     self.wfile.write(cuerpo)
-
-  def do_OPTIONS(self):
-    self.send_response(204)
-    self.send_header('Access-Control-Allow-Origin', '*')
-    self.send_header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
-    self.send_header('Access-Control-Allow-Headers', 'Content-Type')
-    self.end_headers()
 
   def do_GET(self):
     if self.path.rstrip('/') == f'/v1/models/{MODELO}':
       self._json(200, {'model_version_status': [
           {'version': '1', 'state': 'AVAILABLE', 'status': {'error_code': 'OK', 'error_message': ''}}]})
-    elif self.path in ('/', '/health'):
+    elif self.path == '/':
       self._json(200, {'modelo': MODELO, 'clases': CLASES,
                        'predict': f'/v1/models/{MODELO}:predict'})
     else:

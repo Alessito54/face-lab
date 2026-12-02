@@ -1,20 +1,3 @@
-"""Saca fotos de rostros de un video (o de una carpeta de fotos) para el dataset.
-
-Toma un fotograma cada --cada segundos, detecta la cara con Haar (igual que
-captura.py), la recorta a 150x150 y la guarda en data/<Nombre>/. Descarta los
-fotogramas casi idénticos al anterior para que haya variedad.
-
-Uso:
-    python extraer_video.py Nombre video.mov
-    python extraer_video.py Nombre video1.mov video2.mp4 --max 400
-    python extraer_video.py Nombre Dataset/Nombre/               # carpeta con fotos (HEIC/JPG/PNG) y videos
-
-Consejos para grabar (con el iPhone, la misma cámara que usa la app):
-  * 40-60 s por persona, girando la cabeza despacio a los lados, arriba y abajo,
-    cambiando gestos y acercándose/alejándose.
-  * Mejor 2 o 3 videos con luz distinta (ventana, luz del cuarto, de lado).
-  * Las fotos HEIC del iPhone se convierten solas con `sips` (viene con macOS).
-"""
 import argparse
 import os
 import shutil
@@ -46,11 +29,10 @@ existentes = [f for f in os.listdir(carpeta) if f.startswith('rostro_') and f.en
 siguiente = max([int(f[7:-4]) for f in existentes if f[7:-4].isdigit()], default=-1) + 1
 
 guardadas = 0
-ultima = None  # miniatura de la última cara guardada
+ultima = None
 
 
 def procesar(frame):
-  """Recorta la cara más grande del fotograma y la guarda si no es repetida."""
   global guardadas, siguiente, ultima
   if args.rotar:
     frame = cv2.rotate(frame, {90: cv2.ROTATE_90_CLOCKWISE, 180: cv2.ROTATE_180,
@@ -58,7 +40,7 @@ def procesar(frame):
   caras = recorte.detectar(frame, min_lado=max(80, min(frame.shape[:2]) // 8))
   if len(caras) == 0:
     return False
-  rostro = recorte.recortar(frame, recorte.cara_mas_grande(caras))  # con margen: cara completa
+  rostro = recorte.recortar(frame, recorte.cara_mas_grande(caras))
 
   mini = cv2.resize(cv2.cvtColor(rostro, cv2.COLOR_BGR2GRAY), (32, 32)).astype('float32')
   if ultima is not None and np.mean(np.abs(mini - ultima)) < args.parecido:
@@ -72,7 +54,7 @@ def procesar(frame):
 
 
 def de_video(ruta):
-  cap = cv2.VideoCapture(ruta)  # OpenCV endereza solo los videos verticales del iPhone
+  cap = cv2.VideoCapture(ruta)
   if not cap.isOpened():
     print(f'  No se pudo abrir {ruta}')
     return
@@ -95,7 +77,6 @@ def de_video(ruta):
 
 
 def leer_imagen(ruta):
-  """Lee JPG/PNG con OpenCV; HEIC (iPhone) se convierte antes con sips de macOS."""
   if not ruta.lower().endswith(('.heic', '.heif')):
     return cv2.imread(ruta)
   if not shutil.which('sips'):
@@ -103,7 +84,6 @@ def leer_imagen(ruta):
     return None
   with tempfile.TemporaryDirectory() as tmp:
     salida = os.path.join(tmp, 'foto.jpg')
-    # -Z 1600 reduce el tamaño (las fotos del iPhone son enormes y no hace falta)
     r = subprocess.run(['sips', '-s', 'format', 'jpeg', '-Z', '1600', ruta, '--out', salida],
                        capture_output=True)
     return cv2.imread(salida) if r.returncode == 0 else None
@@ -113,7 +93,6 @@ def de_carpeta(ruta):
   global ultima
   antes = guardadas
   todos = sorted(os.listdir(ruta))
-  # Se ignoran los recortes ya generados (rostro_*.jpg) por si la carpeta es data/<Nombre>
   fotos = [f for f in todos if f.lower().endswith(EXT_IMG) and not f.startswith('rostro_')]
   videos = [f for f in todos if f.lower().endswith(EXT_VIDEO)]
   for f in fotos:
@@ -121,7 +100,7 @@ def de_carpeta(ruta):
       break
     img = leer_imagen(os.path.join(ruta, f))
     if img is not None:
-      ultima = None  # las fotos son tomas distintas: no se filtran por parecido
+      ultima = None
       procesar(img)
   print(f'  {ruta}: {len(fotos)} fotos -> {guardadas - antes} caras guardadas')
   for v in videos:

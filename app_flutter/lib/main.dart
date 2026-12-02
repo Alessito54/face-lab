@@ -14,13 +14,10 @@ import 'config.dart';
 
 void main() => runApp(const FaceLabApp());
 
-/// Probabilidad (0-1) como porcentaje con [decimales]. Nunca muestra 100:
-/// un modelo nunca está 100% seguro, así que el máximo es 99.9999 (o 99.9 con 1 decimal).
 String porcentaje(double p, int decimales) {
   final tope = 100 - 1 / math.pow(10, decimales);
   final valor = (p * 100).clamp(0, tope).toDouble();
   final texto = valor.toStringAsFixed(decimales);
-  // Si al redondear sale "100.0…", usar el tope
   return double.parse(texto) >= 100 ? tope.toStringAsFixed(decimales) : texto;
 }
 
@@ -38,7 +35,6 @@ class FaceLabApp extends StatelessWidget {
   }
 }
 
-/// Resultado de una predicción.
 class Prediccion {
   Prediccion(this.probabilidades)
       : id = _argmax(probabilidades);
@@ -72,7 +68,7 @@ class _PaginaPrincipalState extends State<PaginaPrincipal> {
   );
   final _urlCtrl = TextEditingController(text: serverUrlPorDefecto);
 
-  Uint8List? _rostro; // recorte 150x150 que se envía al modelo
+  Uint8List? _rostro;
   Prediccion? _resultado;
   String? _error;
   bool _cargando = false;
@@ -110,12 +106,9 @@ class _PaginaPrincipalState extends State<PaginaPrincipal> {
     }
   }
 
-  /// Detecta la cara con ML Kit y la recorta a 150x150 (igual que captura.py con Haar).
   Future<img.Image> _recortarRostro(String ruta) async {
     final original = img.decodeImage(await File(ruta).readAsBytes());
     if (original == null) throw Exception('No se pudo leer la imagen');
-    // Endereza según EXIF y guarda una copia, para que ML Kit y el recorte
-    // usen exactamente las mismas coordenadas.
     final derecha = img.bakeOrientation(original);
     final temp = File('${Directory.systemTemp.path}/face_lab_${DateTime.now().millisecondsSinceEpoch}.jpg');
     await temp.writeAsBytes(img.encodeJpg(derecha, quality: 95));
@@ -132,13 +125,11 @@ class _PaginaPrincipalState extends State<PaginaPrincipal> {
           width: lado,
           height: lado);
     } else {
-      // La cara más grande, en cuadrado y con margen (igual que recorte.py).
       final caja = caras
           .map((f) => f.boundingBox)
           .reduce((a, b) => a.width * a.height >= b.width * b.height ? a : b);
       var lado = (math.max(caja.width, caja.height) * (1 + 2 * margenRostro)).round();
       lado = math.min(lado, math.min(derecha.width, derecha.height));
-      // Si se sale de la foto, se recorre hacia dentro (sin deformar el cuadrado)
       final x = (caja.center.dx - lado / 2).round().clamp(0, derecha.width - lado);
       final y = (caja.center.dy - lado / 2).round().clamp(0, derecha.height - lado);
       recorte = img.copyCrop(derecha, x: x, y: y, width: lado, height: lado);
@@ -147,7 +138,6 @@ class _PaginaPrincipalState extends State<PaginaPrincipal> {
         width: tamano, height: tamano, interpolation: img.Interpolation.average);
   }
 
-  /// Envía la imagen a TF Serving: {"instances": [ [150][150][3] RGB 0-255 ]}
   Future<Prediccion> _predecir(img.Image rostro) async {
     final filas = List.generate(rostro.height, (y) {
       return List.generate(rostro.width, (x) {

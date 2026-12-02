@@ -1,4 +1,3 @@
-# Despliegue en Kubernetes local (kind). La imagen se carga con: kind load docker-image rostros:local --name face-lab
 apiVersion: apps/v1
 kind: Deployment
 metadata:

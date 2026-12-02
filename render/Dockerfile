@@ -1,5 +1,3 @@
-# Servidor ligero para Render (plan gratis 512 MB): modelo ResNet en TFLite.
-# Se construye desde la raíz del repo:  docker build -f render/Dockerfile -t rostros-render .
 FROM python:3.12-slim
 
 WORKDIR /app
