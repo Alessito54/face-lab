@@ -1,7 +1,5 @@
-const String serverUrlPorDefecto =
-    'https://face-lab-9sdr.onrender.com/v1/models/rostros:predict';
-
-const double umbralConfianza = 0.60;
+const String serverUrl =
+    'https://face-lab-9sdr.onrender.com/v1/models/reconocimiento-rostro:predict';
 
 const int tamano = 150;
 

@@ -1,7 +1,7 @@
 ARG BASE_IMAGE=tensorflow/serving:latest
 FROM ${BASE_IMAGE}
 
-COPY rostros /models/rostros
-ENV MODEL_NAME=rostros
+COPY reconocimiento-rostro /models/reconocimiento-rostro
+ENV MODEL_NAME=reconocimiento-rostro
 
 EXPOSE 8501

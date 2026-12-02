@@ -3,7 +3,7 @@ services:
     name: face-lab
     runtime: image
     image:
-      url: docker.io/alessandro117/face-lab-render:latest
+      url: docker.io/alessandro117/reconocimiento-rostro:latest
     plan: free
-    healthCheckPath: /v1/models/rostros
+    healthCheckPath: /v1/models/reconocimiento-rostro
     autoDeploy: false

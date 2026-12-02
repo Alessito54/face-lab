@@ -1,26 +1,26 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: rostros-deployment
+  name: reconocimiento-rostro-deployment
 spec:
   replicas: 1
   selector:
     matchLabels:
-      app: rostros-server
+      app: reconocimiento-rostro-server
   template:
     metadata:
       labels:
-        app: rostros-server
+        app: reconocimiento-rostro-server
     spec:
       containers:
-      - name: rostros-container
-        image: rostros:local
+      - name: reconocimiento-rostro-container
+        image: reconocimiento-rostro:local
         imagePullPolicy: Never
         ports:
         - containerPort: 8501
         readinessProbe:
           httpGet:
-            path: /v1/models/rostros
+            path: /v1/models/reconocimiento-rostro
             port: 8501
           initialDelaySeconds: 5
           periodSeconds: 5
@@ -28,11 +28,11 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: rostros-service
+  name: reconocimiento-rostro-service
 spec:
   type: NodePort
   selector:
-    app: rostros-server
+    app: reconocimiento-rostro-server
   ports:
   - port: 8501
     targetPort: 8501

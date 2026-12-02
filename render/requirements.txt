@@ -1,2 +1,0 @@
-numpy==2.2.6
-ai-edge-litert==1.4.0

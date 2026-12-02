@@ -8,7 +8,6 @@ void main() {
     final p = Prediccion([0.1, 0.05, 0.7, 0.1, 0.05]);
     expect(p.id, 2);
     expect(p.nombre, clases[2]);
-    expect(p.confianza, 0.7);
   });
 
   test('porcentaje nunca muestra 100', () {

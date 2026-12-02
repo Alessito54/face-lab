@@ -1,4 +1,6 @@
 import cv2
+import numpy as np
+from PIL import Image
 
 TAMANO = 150
 MARGEN = 0.25
@@ -35,3 +37,11 @@ def recortar(img_bgr, caja, margen=MARGEN, tamano=TAMANO):
 
 def cara_mas_grande(cajas):
   return max(cajas, key=lambda c: c[2] * c[3])
+
+
+def recortar_cara(img):
+  bgr = cv2.cvtColor(np.asarray(img), cv2.COLOR_RGB2BGR)
+  caras = detectar(bgr, min_lado=max(60, min(bgr.shape[:2]) // 10))
+  if len(caras) == 0:
+    return img
+  return Image.fromarray(cv2.cvtColor(recortar(bgr, cara_mas_grande(caras)), cv2.COLOR_BGR2RGB))

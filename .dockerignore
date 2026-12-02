@@ -1,7 +1,9 @@
 venv/
+venv-gpu/
 data/
 .git/
 app_flutter/
 __pycache__/
 Dataset/
 *.keras
+entrenamiento.log

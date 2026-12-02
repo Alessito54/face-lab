@@ -43,7 +43,6 @@ class Prediccion {
   final int id;
 
   String get nombre => id < clases.length ? clases[id] : 'Id $id';
-  double get confianza => probabilidades[id];
 
   static int _argmax(List<double> v) {
     var mejor = 0;
@@ -66,7 +65,6 @@ class _PaginaPrincipalState extends State<PaginaPrincipal> {
   final _detector = FaceDetector(
     options: FaceDetectorOptions(performanceMode: FaceDetectorMode.accurate),
   );
-  final _urlCtrl = TextEditingController(text: serverUrlPorDefecto);
 
   Uint8List? _rostro;
   Prediccion? _resultado;
@@ -76,7 +74,6 @@ class _PaginaPrincipalState extends State<PaginaPrincipal> {
   @override
   void dispose() {
     _detector.close();
-    _urlCtrl.dispose();
     super.dispose();
   }
 
@@ -142,7 +139,7 @@ class _PaginaPrincipalState extends State<PaginaPrincipal> {
     final filas = List.generate(rostro.height, (y) {
       return List.generate(rostro.width, (x) {
         final p = rostro.getPixel(x, y);
-        return [p.r.toInt(), p.g.toInt(), p.b.toInt()];
+        return [(0.299 * p.r + 0.587 * p.g + 0.114 * p.b).round() / 255.0];
       });
     });
     final cuerpo = jsonEncode({
@@ -150,7 +147,7 @@ class _PaginaPrincipalState extends State<PaginaPrincipal> {
     });
 
     final r = await http
-        .post(Uri.parse(_urlCtrl.text.trim()),
+        .post(Uri.parse(serverUrl),
             headers: {'Content-Type': 'application/json'}, body: cuerpo)
         .timeout(const Duration(seconds: 90));
 
@@ -169,15 +166,6 @@ class _PaginaPrincipalState extends State<PaginaPrincipal> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          TextField(
-            controller: _urlCtrl,
-            decoration: const InputDecoration(
-              labelText: 'URL del modelo (TF Serving)',
-              border: OutlineInputBorder(),
-            ),
-            style: tema.textTheme.bodySmall,
-          ),
-          const SizedBox(height: 16),
           Row(
             children: [
               Expanded(
@@ -229,7 +217,6 @@ class _TarjetaResultado extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
-    final dudoso = pred.confianza < umbralConfianza;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -240,13 +227,6 @@ class _TarjetaResultado extends StatelessWidget {
             const SizedBox(height: 12),
             _Fila('Id', '${pred.id}'),
             _Fila('Nombre', pred.nombre),
-            _Fila('Confianza', '${porcentaje(pred.confianza, 4)} %'),
-            if (dudoso)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text('Confianza baja: puede ser alguien que el modelo no conoce.',
-                    style: TextStyle(color: tema.colorScheme.error)),
-              ),
             const Divider(height: 24),
             for (var i = 0; i < pred.probabilidades.length; i++)
               Padding(
