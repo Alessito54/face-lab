@@ -3,7 +3,7 @@ import os
 import sys
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageOps
 import requests
 
 from extraccion.recorte import recortar_cara
@@ -24,7 +24,7 @@ listaPersonas = ['Alessandro', 'Daiana', 'Dany', 'Jared', 'Mauricio']
 
 
 def main():
-  img = recortar_cara(Image.open(image).convert('RGB')).convert('L').resize((150, 150))
+  img = recortar_cara(ImageOps.exif_transpose(Image.open(image)).convert('RGB')).convert('L').resize((150, 150))
   img_array = np.asarray(img, dtype='float32') / 255.0
 
   predict_request = json.dumps({'instances': img_array.reshape(1, 150, 150, 1).tolist()})

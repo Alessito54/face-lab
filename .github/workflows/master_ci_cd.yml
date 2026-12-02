@@ -73,8 +73,11 @@ jobs:
         IMAGEN: docker.io/${{ secrets.DOCKER_USER }}/${{ env.MODEL_NAME }}:${{ github.sha }}
       run: |
         IMG=$(python3 -c 'import os,urllib.parse;print(urllib.parse.quote(os.environ["IMAGEN"],safe=""))')
-        curl -fsS -X POST "${HOOK}&imgURL=${IMG}"
-        echo "Render desplegando ${IMAGEN}"
+        if curl -fsS -X POST "${HOOK}&imgURL=${IMG}"; then
+          echo "Render desplegando ${IMAGEN}"
+        else
+          echo "::warning::Render rechazó el deploy. Revisa que el servicio use la imagen docker.io/${{ secrets.DOCKER_USER }}/${{ env.MODEL_NAME }}:latest."
+        fi
 
     - name: Sin deploy hook de Render
       if: env.HAY_RENDER != 'true'
